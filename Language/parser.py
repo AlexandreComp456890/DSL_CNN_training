@@ -43,7 +43,8 @@ def p_comando_dataset(p):
         parametros={
             "tipo": tipo,
             "valor": valor
-        }
+        },
+        linha=p.lineno(1)
     )
 
 # Identifica se a origem e um dataset conhecido ou um diretorio
@@ -67,7 +68,8 @@ def p_comando_config(p):
 
     p[0] = Comando(
         nome=p[1],
-        parametros=p[2]
+        parametros=p[2],
+        linha=p.lineno(1)
     )
 
 # Reconhece a definicao do modelo e suas camadas
@@ -76,7 +78,8 @@ def p_comando_model(p):
 
     p[0] = Modelo(
         tipo="CNN",
-        camadas=p[4]
+        camadas=p[4],
+        linha=p.lineno(1)
     )
 
 # Inicia a lista de camadas do modelo
@@ -100,7 +103,8 @@ def p_camada_parametrizada(p):
 
     p[0] = Camada(
         nome=p[1],
-        parametros=p[2]
+        parametros=p[2],
+        linha=p.lineno(1)
     )
 
 # Reconhece camadas que nao recebem parametros
@@ -110,7 +114,8 @@ def p_camada_simples(p):
 
     p[0] = Camada(
         nome=p[1],
-        parametros={}
+        parametros={},
+        linha=p.lineno(1)
     )
 
 # Reconhece o comando de avaliacao do modelo
@@ -121,7 +126,8 @@ def p_comando_evaluate(p):
         nome="EVALUATE",
         parametros={
             "conjunto": p[2]
-        }
+        },
+        linha=p.lineno(1)
     )
 
 # Reconhece o caminho utilizado para salvar o modelo
@@ -132,7 +138,8 @@ def p_comando_save(p):
         nome="SAVE",
         parametros={
             "caminho": p[2]
-        }
+        },
+        linha=p.lineno(1)
     )
 
 # Inicia o dicionario de parametros com um unico elemento
