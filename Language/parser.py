@@ -1,8 +1,9 @@
-"""Realiza a analise sintatica dos comandos da DSL para CNNs."""
+"""Realiza a analise sintatica da DSL para deteccao com YOLO."""
+
 import sys
 import ply.yacc as yacc
 from .lexer import tokens
-from .nodes import Camada, Comando, Modelo, Programa
+from .nodes import Comando, Modelo, Programa
 
 # Define o ponto inicial da gramatica e cria a AST do programa
 def p_programa(p):
@@ -24,101 +25,70 @@ def p_instrucoes_varias(p):
 
 # Define os tipos de instrucoes aceitos pela linguagem
 def p_instrucao(p):
-    """instrucao : comando_dataset
-                | comando_config
+    """instrucao : comando_task
+                | comando_dataset
+                | comando_split
                 | comando_model
+                | comando_train
                 | comando_evaluate
-                | comando_save"""
+                | comando_compare
+                | comando_report"""
 
     p[0] = p[1]
 
-# Reconhece a declaracao de um dataset
-def p_comando_dataset(p):
-    "comando_dataset : DATASET origem PONTO_VIRGULA"
-
-    tipo, valor = p[2]
+# Reconhece a tarefa de aprendizado
+def p_comando_task(p):
+    "comando_task : TASK ID PONTO_VIRGULA"
 
     p[0] = Comando(
-        nome="DATASET",
+        nome="TASK",
         parametros={
-            "tipo": tipo,
-            "valor": valor
+            "tipo": p[2]
         },
         linha=p.lineno(1)
     )
 
-# Identifica se a origem e um dataset conhecido ou um diretorio
-def p_origem(p):
-    """origem : ID
-              | CTE_STRING"""
-
-    if p.slice[1].type == "ID":
-        tipo = "catalogo"
-    else:
-        tipo = "diretorio"
-
-    p[0] = (tipo, p[1])
-
-# Reconhece os comandos de configuracao e seus parametros
-def p_comando_config(p):
-    """comando_config : SPLIT parametros PONTO_VIRGULA
-                      | TRAIN parametros PONTO_VIRGULA
-                      | NORMALIZE parametros PONTO_VIRGULA
-                      | AUGMENT parametros PONTO_VIRGULA"""
+# Reconhece o dataset informado pelo usuario
+def p_comando_dataset(p):
+    "comando_dataset : DATASET parametros PONTO_VIRGULA"
 
     p[0] = Comando(
-        nome=p[1],
+        nome="DATASET",
         parametros=p[2],
         linha=p.lineno(1)
     )
 
-# Reconhece a definicao do modelo e suas camadas
+# Reconhece a configuracao de divisao dos dados
+def p_comando_split(p):
+    "comando_split : SPLIT parametros PONTO_VIRGULA"
+
+    p[0] = Comando(
+        nome="SPLIT",
+        parametros=p[2],
+        linha=p.lineno(1)
+    )
+
+# Reconhece a configuracao do modelo YOLO
 def p_comando_model(p):
-    "comando_model : MODEL CNN ABRE_CHAVE camadas FECHA_CHAVE"
+    "comando_model : MODEL parametros PONTO_VIRGULA"
 
     p[0] = Modelo(
-        tipo="CNN",
-        camadas=p[4],
-        linha=p.lineno(1)
-    )
-
-# Inicia a lista de camadas do modelo
-def p_camadas_uma(p):
-    "camadas : camada"
-
-    p[0] = [p[1]]
-
-# Adiciona novas camadas a arquitetura do modelo
-def p_camadas_varias(p):
-    "camadas : camadas camada"
-
-    p[0] = p[1] + [p[2]]
-
-# Reconhece camadas que exigem parametros
-def p_camada_parametrizada(p):
-    """camada : CONV parametros PONTO_VIRGULA
-              | POOL parametros PONTO_VIRGULA
-              | DENSE parametros PONTO_VIRGULA
-              | DROPOUT parametros PONTO_VIRGULA"""
-
-    p[0] = Camada(
-        nome=p[1],
+        tipo="YOLO",
         parametros=p[2],
         linha=p.lineno(1)
     )
 
-# Reconhece camadas que nao recebem parametros
-def p_camada_simples(p):
-    """camada : RELU PONTO_VIRGULA
-              | FLATTEN PONTO_VIRGULA"""
+# Reconhece os parametros de treinamento
+def p_comando_train(p):
+    "comando_train : TRAIN parametros PONTO_VIRGULA"
 
-    p[0] = Camada(
-        nome=p[1],
-        parametros={},
+    p[0] = Comando(
+        nome="TRAIN",
+        parametros=p[2],
         linha=p.lineno(1)
     )
 
-# Reconhece o comando de avaliacao do modelo
+# Reconhece o conjunto utilizado para avaliacao
 def p_comando_evaluate(p):
     "comando_evaluate : EVALUATE ID PONTO_VIRGULA"
 
@@ -130,15 +100,23 @@ def p_comando_evaluate(p):
         linha=p.lineno(1)
     )
 
-# Reconhece o caminho utilizado para salvar o modelo
-def p_comando_save(p):
-    "comando_save : SAVE CTE_STRING PONTO_VIRGULA"
+# Reconhece as versoes de YOLO escolhidas para comparacao
+def p_comando_compare(p):
+    "comando_compare : COMPARE parametros PONTO_VIRGULA"
 
     p[0] = Comando(
-        nome="SAVE",
-        parametros={
-            "caminho": p[2]
-        },
+        nome="COMPARE",
+        parametros=p[2],
+        linha=p.lineno(1)
+    )
+
+# Reconhece a configuracao de geracao do relatorio
+def p_comando_report(p):
+    "comando_report : REPORT parametros PONTO_VIRGULA"
+
+    p[0] = Comando(
+        nome="REPORT",
+        parametros=p[2],
         linha=p.lineno(1)
     )
 
@@ -148,7 +126,9 @@ def p_parametros_um(p):
 
     nome, valor = p[1]
 
-    p[0] = {nome: valor}
+    p[0] = {
+        nome: valor
+    }
 
 # Adiciona parametros e impede nomes duplicados
 def p_parametros_varios(p):
@@ -181,14 +161,14 @@ def p_valor(p):
 
     p[0] = p[1]
 
-# Converte os valores booleanos para True ou False
+# Converte valores booleanos para True ou False
 def p_valor_booleano(p):
     """valor : TRUE
              | FALSE"""
 
     p[0] = (p[1] == "true")
 
-# Identifica erros de sintaxe e informa a linha do problema
+# Identifica erros sintaticos e informa sua localizacao
 def p_error(p):
     if p is None:
         raise SyntaxError(
