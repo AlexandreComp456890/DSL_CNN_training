@@ -1,51 +1,38 @@
+"""Realiza a analise lexica da DSL para deteccao de objetos com YOLO."""
 
-"""Realiza a analise lexica, identificando os tokens da DSL para CNNs."""
 import ast
 import sys
 import ply.lex as lex
 
 # Palavras reservadas da linguagem
 reserved = {
-    "DATASET": "DATASET",        # Define o conjunto de dados utilizado
-    "SPLIT": "SPLIT",            # Divide os dados em treino e validacao
-    "MODEL": "MODEL",            # Define a arquitetura do modelo
-    "CNN": "CNN",                # Identifica uma rede neural convolucional
-    "TRAIN": "TRAIN",            # Configura o treinamento do modelo
-    "EVALUATE": "EVALUATE",      # Avalia o desempenho do modelo
-    "SAVE": "SAVE",              # Salva o modelo treinado
-    "NORMALIZE": "NORMALIZE",    # Normaliza os valores dos dados
-    "AUGMENT": "AUGMENT",        # Aplica transformacoes nos dados de treino
-
-    # Camadas da CNN
-    "CONV": "CONV",              # Camada convolucional que extrai caracteristicas
-    "RELU": "RELU",              # Funcao de ativacao que introduz nao linearidade
-    "POOL": "POOL",              # Reduz as dimensoes dos mapas de caracteristicas
-    "FLATTEN": "FLATTEN",        # Converte os dados em um vetor unidimensional
-    "DENSE": "DENSE",            # Camada totalmente conectada de neuronios
-    "DROPOUT": "DROPOUT",        # Desativa neuronios aleatoriamente no treinamento
+    "TASK": "TASK",              # Define a tarefa de aprendizado
+    "DATASET": "DATASET",        # Informa o dataset utilizado
+    "SPLIT": "SPLIT",            # Configura a divisao dos dados
+    "MODEL": "MODEL",            # Define o modelo YOLO utilizado
+    "TRAIN": "TRAIN",            # Configura o treinamento
+    "EVALUATE": "EVALUATE",      # Configura a avaliacao do modelo
+    "COMPARE": "COMPARE",        # Compara diferentes modelos YOLO
+    "REPORT": "REPORT",          # Configura a geracao de relatorios
 
     # Valores booleanos
-    "true": "TRUE",              # Representa o valor booleano verdadeiro
-    "false": "FALSE",            # Representa o valor booleano falso
+    "true": "TRUE",              # Representa verdadeiro
+    "false": "FALSE",            # Representa falso
 }
 
 # Tokens reconhecidos pelo analisador lexico
 tokens = [
-    "ID",                       # Identificadores e nomes de parametros
-    "CTE_INT",                  # Constantes numericas inteiras
-    "CTE_FLOAT",                # Constantes numericas decimais
+    "ID",                       # Identificadores e parametros
+    "CTE_INT",                  # Numeros inteiros
+    "CTE_FLOAT",                # Numeros decimais
     "CTE_STRING",               # Textos e caminhos entre aspas
     "IGUAL",                    # Simbolo de atribuicao (=)
-    "PONTO_VIRGULA",            # Indica o fim de uma instrucao (;)
-    "ABRE_CHAVE",               # Indica o inicio de um bloco ({)
-    "FECHA_CHAVE",              # Indica o fim de um bloco (})
-] + list(reserved.values())      # Adiciona as palavras reservadas aos tokens
+    "PONTO_VIRGULA",            # Final de uma instrucao (;)
+] + list(reserved.values())
 
-# Simbolos da linguagem
+# Simbolos utilizados na linguagem
 t_IGUAL = r"="
 t_PONTO_VIRGULA = r";"
-t_ABRE_CHAVE = r"\{"
-t_FECHA_CHAVE = r"\}"
 
 # Caracteres ignorados durante a analise
 t_ignore = " \t\r"
