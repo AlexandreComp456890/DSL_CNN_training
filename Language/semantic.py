@@ -17,17 +17,13 @@ def _erro(no, mensagem):
 
     linha = getattr(no, "linha", 0)
     local = f"Linha {linha}" if linha else "Programa"
-
     raise ErroSemantico(f"{local}: {mensagem}")
 
 # Verifica numeros finitos, sem aceitar booleanos
 def _numero(valor):
     """Aceita numeros inteiros ou decimais finitos."""
 
-    return (
-        type(valor) in (int, float)
-        and math.isfinite(valor)
-    )
+    return type(valor) in (int, float) and math.isfinite(valor)
 
 # Verifica inteiros positivos
 def _inteiro_positivo(valor):
@@ -40,12 +36,8 @@ def _verificar_parametros(no, obrigatorios, opcionais=()):
     """Valida os nomes dos parametros declarados."""
 
     recebidos = set(no.parametros)
-
     ausentes = set(obrigatorios) - recebidos
-
-    desconhecidos = (
-        recebidos - set(obrigatorios) - set(opcionais)
-    )
+    desconhecidos = recebidos - set(obrigatorios) - set(opcionais)
 
     if ausentes:
         _erro(
@@ -68,73 +60,47 @@ def _verificar_texto(no, campo):
     valor = no.parametros[campo]
 
     if type(valor) is not str or not valor.strip():
-        _erro(
-            no,
-            f"{campo} deve ser um texto nao vazio"
-        )
+        _erro(no, f"{campo} deve ser um texto nao vazio")
 
 # Valida os comandos comuns da DSL
 def _validar_comando(comando: Comando):
-    """Valida os comandos e seus parametros."""
+    """Valida TASK, DATASET, SPLIT, TRAIN, EVALUATE e REPORT."""
 
     nome = comando.nome
     p = comando.parametros
 
-    # Valida a tarefa de aprendizado
     if nome == "TASK":
-        _verificar_parametros(
-            comando,
-            {"tipo"}
-        )
+        _verificar_parametros(comando, {"tipo"})
 
         if p["tipo"] != "detection":
-            _erro(
-                comando,
-                "TASK aceita apenas detection"
-            )
+            _erro(comando, "TASK aceita apenas detection")
 
-    # Valida o dataset fornecido pelo usuario
     elif nome == "DATASET":
         _verificar_parametros(
             comando,
             {"path"},
             {"format", "yaml", "classes"}
         )
-
         _verificar_texto(comando, "path")
 
         if p.get("format", "yolo") != "yolo":
-            _erro(
-                comando,
-                "DATASET aceita apenas format=yolo"
-            )
+            _erro(comando, "DATASET aceita apenas format=yolo")
 
         if "yaml" in p and "classes" in p:
-            _erro(
-                comando,
-                "informe yaml ou classes, nao ambos"
-            )
+            _erro(comando, "informe yaml ou classes, nao ambos")
 
         if "yaml" not in p and "classes" not in p:
-            _erro(
-                comando,
-                "DATASET exige yaml ou classes"
-            )
+            _erro(comando, "DATASET exige yaml ou classes")
 
         for campo in ("yaml", "classes"):
             if campo in p:
                 _verificar_texto(comando, campo)
 
-        if "yaml" in p:
-            extensao = Path(p["yaml"]).suffix.lower()
+        if "yaml" in p and Path(p["yaml"]).suffix.lower() not in (
+            ".yaml", ".yml"
+        ):
+            _erro(comando, "yaml deve apontar para .yaml ou .yml")
 
-            if extensao not in (".yaml", ".yml"):
-                _erro(
-                    comando,
-                    "yaml deve apontar para .yaml ou .yml"
-                )
-
-    # Valida as proporcoes de divisao dos dados
     elif nome == "SPLIT":
         _verificar_parametros(
             comando,
@@ -146,31 +112,16 @@ def _validar_comando(comando: Comando):
             valor = p[campo]
 
             if not _numero(valor) or not 0 < valor < 1:
-                _erro(
-                    comando,
-                    f"{campo} deve estar entre 0 e 1"
-                )
+                _erro(comando, f"{campo} deve estar entre 0 e 1")
 
         if "test" in p:
-            valor = p["test"]
+            if not _numero(p["test"]) or not 0 < p["test"] < 1:
+                _erro(comando, "test deve estar entre 0 e 1")
 
-            if not _numero(valor) or not 0 < valor < 1:
-                _erro(
-                    comando,
-                    "test deve estar entre 0 e 1"
-                )
-
-        soma = (
-            p["train"]
-            + p["validation"]
-            + p.get("test", 0)
-        )
+        soma = p["train"] + p["validation"] + p.get("test", 0)
 
         if not math.isclose(
-            soma,
-            1.0,
-            rel_tol=1e-9,
-            abs_tol=1e-9
+            soma, 1.0, rel_tol=1e-9, abs_tol=1e-9
         ):
             _erro(
                 comando,
@@ -178,15 +129,9 @@ def _validar_comando(comando: Comando):
             )
 
         if "seed" in p:
-            seed = p["seed"]
+            if type(p["seed"]) is not int or p["seed"] < 0:
+                _erro(comando, "seed deve ser um inteiro nao negativo")
 
-            if type(seed) is not int or seed < 0:
-                _erro(
-                    comando,
-                    "seed deve ser um inteiro nao negativo"
-                )
-
-    # Valida os parametros de treinamento
     elif nome == "TRAIN":
         _verificar_parametros(
             comando,
@@ -203,21 +148,13 @@ def _validar_comando(comando: Comando):
             }
         )
 
-        # Verifica os parametros inteiros positivos
-        for campo in (
-            "epochs",
-            "batch",
-            "imgsz",
-            "patience"
-        ):
-            if campo in p:
-                if not _inteiro_positivo(p[campo]):
-                    _erro(
-                        comando,
-                        f"{campo} deve ser um inteiro positivo"
-                    )
+        for campo in ("epochs", "batch", "imgsz", "patience"):
+            if campo in p and not _inteiro_positivo(p[campo]):
+                _erro(
+                    comando,
+                    f"{campo} deve ser um inteiro positivo"
+                )
 
-        # Verifica o otimizador
         if "optimizer" in p:
             otimizador = p["optimizer"]
 
@@ -235,20 +172,12 @@ def _validar_comando(comando: Comando):
                 type(otimizador) is not str
                 or otimizador.lower() not in permitidos
             ):
-                _erro(
-                    comando,
-                    "optimizer invalido"
-                )
+                _erro(comando, "optimizer invalido")
 
-        # Verifica a taxa de aprendizado
         if "lr" in p:
             if not _numero(p["lr"]) or p["lr"] <= 0:
-                _erro(
-                    comando,
-                    "lr deve ser um numero positivo"
-                )
+                _erro(comando, "lr deve ser um numero positivo")
 
-        # Verifica o dispositivo de treinamento
         if "device" in p:
             device = p["device"]
 
@@ -261,10 +190,7 @@ def _validar_comando(comando: Comando):
 
             elif type(device) is str:
                 if not device.strip():
-                    _erro(
-                        comando,
-                        "device nao pode ser vazio"
-                    )
+                    _erro(comando, "device nao pode ser vazio")
 
             else:
                 _erro(
@@ -272,39 +198,20 @@ def _validar_comando(comando: Comando):
                     "device deve ser texto ou indice de GPU"
                 )
 
-        # Verifica a semente de aleatoriedade
         if "seed" in p:
-            seed = p["seed"]
+            if type(p["seed"]) is not int or p["seed"] < 0:
+                _erro(comando, "seed deve ser um inteiro nao negativo")
 
-            if type(seed) is not int or seed < 0:
-                _erro(
-                    comando,
-                    "seed deve ser um inteiro nao negativo"
-                )
-
-    # Valida o conjunto usado na avaliacao
     elif nome == "EVALUATE":
-        _verificar_parametros(
-            comando,
-            {"conjunto"}
-        )
+        _verificar_parametros(comando, {"conjunto"})
 
         if p["conjunto"] not in ("validation", "test"):
-            _erro(
-                comando,
-                "EVALUATE aceita validation ou test"
-            )
+            _erro(comando, "EVALUATE aceita validation ou test")
 
-    # Valida as versoes escolhidas para comparacao
     elif nome == "COMPARE":
-        _verificar_parametros(
-            comando,
-            {"versions"}
-        )
-
+        _verificar_parametros(comando, {"versions"})
         versoes_comparacao(comando)
 
-    # Valida o formato e o caminho do relatorio
     elif nome == "REPORT":
         _verificar_parametros(
             comando,
@@ -316,10 +223,10 @@ def _validar_comando(comando: Comando):
 
         formato = p["format"]
 
-        if formato not in ("csv", "json"):
+        if formato not in ("xlsx", "json"):
             _erro(
                 comando,
-                "REPORT aceita format=csv ou format=json"
+                "REPORT aceita format=xlsx ou format=json"
             )
 
         extensao = Path(p["path"]).suffix.lower()
@@ -329,44 +236,23 @@ def _validar_comando(comando: Comando):
                 comando,
                 f"REPORT exige caminho terminado em .{formato}"
             )
-
     else:
-        _erro(
-            comando,
-            f"comando desconhecido: {nome}"
-        )
+        _erro(comando, f"comando desconhecido: {nome}")
 
 # Retorna as versoes escolhidas para comparacao
 def versoes_comparacao(comando: Comando) -> list[int]:
     """Converte COMPARE versions em uma lista de geracoes YOLO."""
 
-    if (
-        not isinstance(comando, Comando)
-        or comando.nome != "COMPARE"
-    ):
-        _erro(
-            comando,
-            "esperado um comando COMPARE"
-        )
+    if not isinstance(comando, Comando) or comando.nome != "COMPARE":
+        _erro(comando, "esperado um comando COMPARE")
 
-    _verificar_parametros(
-        comando,
-        {"versions"}
-    )
-
+    _verificar_parametros(comando, {"versions"})
     texto = comando.parametros["versions"]
 
     if type(texto) is not str or not texto.strip():
-        _erro(
-            comando,
-            "COMPARE exige versions entre aspas"
-        )
+        _erro(comando, "COMPARE exige versions entre aspas")
 
-    # Converte "5,8,11,12,26" em uma lista de numeros
-    partes = [
-        parte.strip()
-        for parte in texto.split(",")
-    ]
+    partes = [parte.strip() for parte in texto.split(",")]
 
     if not all(
         parte.isascii() and parte.isdecimal()
@@ -377,31 +263,19 @@ def versoes_comparacao(comando: Comando) -> list[int]:
             "COMPARE exige versoes separadas por virgulas"
         )
 
-    versoes = [
-        int(parte)
-        for parte in partes
-    ]
+    versoes = [int(parte) for parte in partes]
 
-    # Verifica se todas as versoes sao suportadas
-    for versao in versoes:
-        if versao not in VERSOES_YOLO:
-            _erro(
-                comando,
-                "COMPARE aceita apenas versoes 5, 8, 11, 12 e 26"
-            )
-
-    # Impede a comparacao repetida da mesma versao
-    if len(set(versoes)) != len(versoes):
+    if any(versao not in VERSOES_YOLO for versao in versoes):
         _erro(
             comando,
-            "COMPARE nao aceita versoes repetidas"
+            "COMPARE aceita apenas versoes 5, 8, 11, 12 e 26"
         )
+
+    if len(set(versoes)) != len(versoes):
+        _erro(comando, "COMPARE nao aceita versoes repetidas")
 
     if len(versoes) < 2:
-        _erro(
-            comando,
-            "COMPARE exige pelo menos duas versoes"
-        )
+        _erro(comando, "COMPARE exige pelo menos duas versoes")
 
     return versoes
 
@@ -410,10 +284,7 @@ def _validar_modelo(modelo: Modelo):
     """Valida nome, geracao, tamanho e pesos do modelo YOLO."""
 
     if modelo.tipo != "YOLO":
-        _erro(
-            modelo,
-            "somente modelos YOLO sao suportados"
-        )
+        _erro(modelo, "somente modelos YOLO sao suportados")
 
     _verificar_parametros(
         modelo,
@@ -423,48 +294,27 @@ def _validar_modelo(modelo: Modelo):
 
     p = modelo.parametros
 
-    # Verifica o nome do modelo
     if p["name"] != "yolo":
-        _erro(
-            modelo,
-            "MODEL exige name=yolo"
-        )
+        _erro(modelo, "MODEL exige name=yolo")
 
-    # Verifica a geracao do YOLO
     if (
         type(p["version"]) is not int
         or p["version"] not in VERSOES_YOLO
     ):
-        _erro(
-            modelo,
-            "version deve ser 5, 8, 11, 12 ou 26"
-        )
+        _erro(modelo, "version deve ser 5, 8, 11, 12 ou 26")
 
-    # Verifica o tamanho do modelo
     if (
         type(p["size"]) is not str
         or p["size"] not in TAMANHOS_YOLO
     ):
-        _erro(
-            modelo,
-            "size deve ser n, s, m, l ou x"
-        )
+        _erro(modelo, "size deve ser n, s, m, l ou x")
 
-    # Verifica se usa pesos pre-treinados
     if "pretrained" in p:
         if type(p["pretrained"]) is not bool:
-            _erro(
-                modelo,
-                "pretrained deve ser true ou false"
-            )
+            _erro(modelo, "pretrained deve ser true ou false")
 
-    # Verifica o backend utilizado
-    if "backend" in p:
-        if p["backend"] != "ultralytics":
-            _erro(
-                modelo,
-                "backend deve ser ultralytics"
-            )
+    if "backend" in p and p["backend"] != "ultralytics":
+        _erro(modelo, "backend deve ser ultralytics")
 
 # Monta o arquivo usado para carregar o modelo YOLO
 def arquivo_modelo_yolo(
@@ -476,44 +326,31 @@ def arquivo_modelo_yolo(
     _validar_modelo(modelo)
 
     p = modelo.parametros
-
-    escolhida = (
-        p["version"]
-        if versao is None
-        else versao
-    )
+    escolhida = p["version"] if versao is None else versao
 
     if (
         type(escolhida) is not int
         or escolhida not in VERSOES_YOLO
     ):
-        _erro(
-            modelo,
-            "version deve ser 5, 8, 11, 12 ou 26"
-        )
+        _erro(modelo, "version deve ser 5, 8, 11, 12 ou 26")
 
     tamanho = p["size"]
+    pretreinado = p.get("pretrained", True)
 
-    pretreinado = p.get(
-        "pretrained",
-        True
-    )
-
-    # YOLOv5 utiliza a variante atualizada YOLOv5u
+    # YOLOv5 usa a variante YOLOv5u
     if escolhida == 5:
         if pretreinado:
             return f"yolov5{tamanho}u.pt"
 
         return f"yolov5{tamanho}.yaml"
 
-    # YOLOv8 utiliza um prefixo diferente
+    # YOLOv8 usa o prefixo yolov8
     if escolhida == 8:
         prefixo = "yolov8"
     else:
         prefixo = f"yolo{escolhida}"
 
     extensao = ".pt" if pretreinado else ".yaml"
-
     return f"{prefixo}{tamanho}{extensao}"
 
 # Verifica toda a organizacao do programa
@@ -553,12 +390,7 @@ def validar_programa(programa: Programa) -> bool:
         posicoes[nome] = indice
 
     # Verifica os comandos obrigatorios
-    obrigatorios = (
-        "TASK",
-        "DATASET",
-        "MODEL",
-        "TRAIN"
-    )
+    obrigatorios = ("TASK", "DATASET", "MODEL", "TRAIN")
 
     for nome in obrigatorios:
         if nome not in posicoes:
@@ -590,7 +422,7 @@ def validar_programa(programa: Programa) -> bool:
                 "SPLIT deve ficar entre DATASET e MODEL"
             )
 
-    # Os comandos de resultados aparecem depois de TRAIN
+    # EVALUATE, COMPARE e REPORT aparecem depois de TRAIN
     for nome in ("EVALUATE", "COMPARE", "REPORT"):
         if nome in posicoes:
             pos = posicoes[nome]
@@ -603,9 +435,7 @@ def validar_programa(programa: Programa) -> bool:
 
     # Verifica as dependencias da comparacao
     if "COMPARE" in posicoes:
-        compare = programa.instrucoes[
-            posicoes["COMPARE"]
-        ]
+        compare = programa.instrucoes[posicoes["COMPARE"]]
 
         if "EVALUATE" not in posicoes:
             _erro(
@@ -631,9 +461,7 @@ def validar_programa(programa: Programa) -> bool:
 
     # REPORT deve ficar depois de EVALUATE e COMPARE
     if "REPORT" in posicoes:
-        report = programa.instrucoes[
-            posicoes["REPORT"]
-        ]
+        report = programa.instrucoes[posicoes["REPORT"]]
 
         for nome in ("EVALUATE", "COMPARE"):
             if nome in posicoes:
@@ -663,15 +491,10 @@ def validar_programa(programa: Programa) -> bool:
             "dataset sem yaml exige SPLIT"
         )
 
-    # EVALUATE test exige um conjunto de teste no SPLIT
+    # EVALUATE test exige conjunto test no SPLIT
     if "EVALUATE" in posicoes and tem_split:
-        avaliacao = programa.instrucoes[
-            posicoes["EVALUATE"]
-        ]
-
-        split = programa.instrucoes[
-            posicoes["SPLIT"]
-        ]
+        avaliacao = programa.instrucoes[posicoes["EVALUATE"]]
+        split = programa.instrucoes[posicoes["SPLIT"]]
 
         if (
             avaliacao.parametros["conjunto"] == "test"
